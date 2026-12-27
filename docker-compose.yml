@@ -1,0 +1,34 @@
+services:
+  db:
+    image: timescale/timescaledb-ha:pg16
+    environment:
+      POSTGRES_USER: agri
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+      POSTGRES_DB: agripredict
+    volumes: [dbdata:/home/postgres/pgdata/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agri -d agripredict"]
+      interval: 5s
+      retries: 20
+  backend:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql+psycopg://agri:${POSTGRES_PASSWORD}@db:5432/agripredict
+    ports: ["8000:8000"]
+    depends_on:
+      db: {condition: service_healthy}
+  frontend:
+    build: ./frontend
+    ports: ["3000:3000"]
+    depends_on: [backend]
+  dashboard:
+    image: python:3.12-slim
+    working_dir: /app
+    command: python server.py
+    environment:
+      HOST: 0.0.0.0
+      MT_API_KEY: ${MT_API_KEY:-}
+    volumes: ["./dashboard:/app:ro"]
+    ports: ["127.0.0.1:8080:8080"]
+volumes:
+  dbdata:
